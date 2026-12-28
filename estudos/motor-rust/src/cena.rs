@@ -787,7 +787,7 @@ pub fn camera_em(t: f32) -> Camera {
         // 3. soco de zoom no rosto de Ele (surpresa), câmera levemente inclinada
         Plano { t0: 4.72, t1: 6.62, pos0: Vec3::new(-0.3, 1.85, 2.7), pos1: Vec3::new(0.0, 1.95, 1.85), alvo0: Vec3::new(-0.5, 1.95, 0.0), alvo1: Vec3::new(-0.35, 2.05, 0.0), fov0: 46.0, fov1: 34.0, roll: 0.07 },
         // 4. câmera no chão, de baixo para cima: a Perita encara o espectador com a lupa (olho gigante)
-        Plano { t0: 6.62, t1: 8.42, pos0: Vec3::new(2.0, 0.4, 2.75), pos1: Vec3::new(1.75, 0.45, 2.3), alvo0: Vec3::new(0.8, 0.95, 0.35), alvo1: Vec3::new(0.7, 0.92, 0.35), fov0: 42.0, fov1: 38.0, roll: -0.06 },
+        Plano { t0: 6.62, t1: 8.42, pos0: Vec3::new(1.3, 0.4, 3.25), pos1: Vec3::new(1.15, 0.45, 2.85), alvo0: Vec3::new(0.62, 0.95, 0.35), alvo1: Vec3::new(0.6, 0.92, 0.35), fov0: 42.0, fov1: 39.0, roll: -0.06 },
         // 5. grua: abre e sobe com o confete
         Plano { t0: 8.42, t1: 10.0, pos0: Vec3::new(0.1, 1.3, 5.3), pos1: Vec3::new(0.2, 3.1, 7.0), alvo0: Vec3::new(0.12, 1.15, 0.2), alvo1: Vec3::new(0.12, 1.0, 0.1), fov0: 44.0, fov1: 42.0, roll: 0.0 },
     ];
@@ -809,7 +809,10 @@ pub fn camera_em(t: f32) -> Camera {
         2 => {
             // soco de zoom: fecha a lente rápido nos primeiros 0,3 s, depois deriva lento
             let k = ease_out_expo((t - p.t0) / 0.32);
-            (p.pos0.lerp(p.pos1, 0.75 * k + 0.25 * u), p.alvo0.lerp(p.alvo1, u), lerp(p.fov0, p.fov1, k))
+            // acompanha parte do sobe e desce da cabeça, para o pouso não derrubar o rosto do quadro
+            let pe = pose_ele_em(t);
+            let cab = Vec3::Y * (pe[Y] + 1.9 * (pe[SQ] - 1.0)) * 0.7;
+            (p.pos0.lerp(p.pos1, 0.75 * k + 0.25 * u) + cab, p.alvo0.lerp(p.alvo1, u) + cab, lerp(p.fov0, p.fov1, k))
         }
         4 => {
             let k = ease_in_out_cubic(u);
