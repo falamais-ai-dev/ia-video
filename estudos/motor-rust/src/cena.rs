@@ -40,6 +40,11 @@ pub struct B {
     esf_peq: Rc<Mesh>,
     /// desliga a sombra projetada (chão e paredes só recebem)
     pub sem_sombra: bool,
+    /// malha mais grossa e sem o que o plano não mostra (pés)
+    pub leve: bool,
+    parte: u32,
+    /// rostos do modo anime (o índice vai em `rough` dos triângulos MAT_ROSTO)
+    pub rostos: Vec<crate::anime::RostoA>,
 }
 
 impl B {
@@ -52,10 +57,15 @@ impl B {
             esf: Rc::new(mesh::sphere(28, 18)),
             esf_peq: Rc::new(mesh::sphere(18, 12)),
             sem_sombra: false,
+            leve: false,
+            parte: 0,
+            rostos: Vec::new(),
         }
     }
     pub fn reset(&mut self) {
         self.tris.clear();
+        self.rostos.clear();
+        self.parte = 0;
         self.st = vec![Mat4::IDENTITY];
     }
     fn top(&self) -> Mat4 {
@@ -68,6 +78,8 @@ impl B {
         self.st.pop();
     }
     pub fn draw(&mut self, m: &Mesh, local: Mat4, cor: Vec3, rough: f32, sombra: bool, emit: f32) {
+        self.parte += 1;
+        let parte = self.parte;
         let mm = self.top() * local;
         let nm = Mat3::from_mat4(mm).inverse().transpose();
         let ps: Vec<Vec3> = m.p.iter().map(|&p| mm.transform_point3(p)).collect();
@@ -78,12 +90,14 @@ impl B {
                 Some(cs) => [cs[a], cs[b], cs[c]],
                 None => [cor; 3],
             };
-            self.tris.push(Tri { p: [ps[a], ps[b], ps[c]], n: [ns[a], ns[b], ns[c]], c: cc, rough, emit, sombra: sombra && !self.sem_sombra, mat: 0, loc: [Vec3::ZERO; 3] });
+            self.tris.push(Tri { p: [ps[a], ps[b], ps[c]], n: [ns[a], ns[b], ns[c]], c: cc, rough, emit, sombra: sombra && !self.sem_sombra, mat: 0, loc: [Vec3::ZERO; 3], parte });
         }
     }
     /// malha com cor, aspereza e coordenada local por vértice (personagens de corpo contínuo).
     /// `gira_loc`: a coordenada local é uma direção (fio de cabelo) e acompanha a transformação.
     pub fn draw_mat(&mut self, m: &Mesh, local: Mat4, mat: u8, rough: f32, loc: &[Vec3], cor: &[Vec3]) {
+        self.parte += 1;
+        let parte = self.parte;
         let mm = self.top() * local;
         let m3 = Mat3::from_mat4(mm);
         let nm = m3.inverse().transpose();
@@ -93,7 +107,7 @@ impl B {
         self.tris.extend(m.t.iter().map(|t| {
             let [a, b, c] = t.map(|i| i as usize);
             let l = |i: usize| if gira { m3 * loc[i] } else { loc[i] };
-            Tri { p: [ps[a], ps[b], ps[c]], n: [ns[a], ns[b], ns[c]], c: [cor[a], cor[b], cor[c]], rough, emit: 0.0, sombra: true, mat, loc: [l(a), l(b), l(c)] }
+            Tri { p: [ps[a], ps[b], ps[c]], n: [ns[a], ns[b], ns[c]], c: [cor[a], cor[b], cor[c]], rough, emit: 0.0, sombra: true, mat, loc: [l(a), l(b), l(c)], parte }
         }));
     }
     /// caixa arredondada

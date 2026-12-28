@@ -3,6 +3,8 @@
 //!            [--quadro seg --png arquivo.png]
 //! Gera vídeo 1080x1920, 30 fps, mandando os quadros crus para o ffmpeg.
 mod anim;
+mod anime;
+mod toon;
 mod cena;
 mod folha;
 mod mesh;
@@ -26,7 +28,7 @@ fn tem(nome: &str) -> bool {
 
 pub fn abre_video(cfg: &raster::Config, saida: &str) -> std::process::Child {
     Command::new("ffmpeg")
-        .args(["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", &format!("{}x{}", cfg.w, cfg.h), "-r", "30", "-i", "-", "-c:v", "libx264", "-preset", "medium", "-crf", "16", "-pix_fmt", "yuv420p", "-movflags", "+faststart", saida])
+        .args(["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", &format!("{}x{}", cfg.w, cfg.h), "-r", "30", "-i", "-", "-c:v", "libx264", "-preset", "veryfast", "-crf", "15", "-pix_fmt", "yuv420p", "-movflags", "+faststart", saida])
         .stdin(Stdio::piped())
         .spawn()
         .expect("ffmpeg")
@@ -52,6 +54,10 @@ fn main() {
     };
     if let Some(q) = arg("--folha") {
         folha::quadro(&q, &arg("--png").unwrap_or_else(|| "folha.png".into()), &cfg);
+        return;
+    }
+    if tem("--anime") {
+        anime::roda(&cfg, &arg("--saida").unwrap_or_else(|| "saida/anime.mp4".into()), arg("--quadro").and_then(|v| v.parse().ok()), if tem("--barba") { 1.0 } else { 0.0 }, arg("--de").and_then(|v| v.parse().ok()).unwrap_or(0.0), arg("--ate").and_then(|v| v.parse().ok()).unwrap_or(99.0));
         return;
     }
     if tem("--teste") {

@@ -20,6 +20,8 @@ pub struct Tri {
     pub mat: u8,
     /// coordenada local (trama do tecido, olho, casca) ou direção do fio (cabelo)
     pub loc: [Vec3; 3],
+    /// peça a que pertence (o traço do modo anime separa peças vizinhas)
+    pub parte: u32,
 }
 pub const MAT_LISO: u8 = 0;
 pub const MAT_PELE: u8 = 1;
@@ -29,6 +31,9 @@ pub const MAT_OLHO: u8 = 4;
 pub const MAT_JEANS: u8 = 5;
 pub const MAT_PERA: u8 = 6;
 pub const MAT_VIDRO: u8 = 7;
+/// só no modo anime: rosto desenhado por pixel e mecha chapada
+pub const MAT_ROSTO: u8 = 8;
+pub const MAT_MECHA: u8 = 9;
 
 pub struct Camera {
     pub pos: Vec3,
@@ -69,20 +74,20 @@ pub struct Config {
 }
 
 #[derive(Clone, Copy)]
-struct RT {
+pub struct RT {
     x: [f32; 3],
     y: [f32; 3],
     iw: [f32; 3],
     b: [Vec3; 3],
-    id: u32,
+    pub id: u32,
 }
 
 #[derive(Clone, Copy)]
-struct Px {
-    iw: f32,
-    id: u32,
-    b1: f32,
-    b2: f32,
+pub struct Px {
+    pub iw: f32,
+    pub id: u32,
+    pub b1: f32,
+    pub b2: f32,
 }
 const VAZIO: Px = Px { iw: 0.0, id: u32::MAX, b1: 0.0, b2: 0.0 };
 const FAIXA: usize = 16;
@@ -107,7 +112,7 @@ fn clip_near(c: [Vec4; 3], near: f32) -> Vec<(Vec4, Vec3)> {
     out
 }
 
-fn setup(tris: &[Tri], vp: Mat4, w: usize, h: usize, cull: bool) -> Vec<RT> {
+pub fn setup(tris: &[Tri], vp: Mat4, w: usize, h: usize, cull: bool) -> Vec<RT> {
     let (wf, hf) = (w as f32, h as f32);
     const BLOCO: usize = 2048;
     let partes: Vec<Vec<RT>> = tris
@@ -207,7 +212,7 @@ fn span(t: &RT, inv: f32, py: f32, xmin: usize, xmax: usize) -> Option<(usize, u
 }
 
 /// rasteriza visibilidade: maior 1/w vence (mais perto)
-fn raster_vis(rts: &[RT], w: usize, h: usize) -> Vec<Px> {
+pub fn raster_vis(rts: &[RT], w: usize, h: usize) -> Vec<Px> {
     let bins = bin(rts, h);
     let mut buf = vec![VAZIO; w * h];
     buf.par_chunks_mut(w * FAIXA).enumerate().for_each(|(f, chunk)| {
@@ -248,14 +253,14 @@ fn raster_vis(rts: &[RT], w: usize, h: usize) -> Vec<Px> {
 }
 
 /// mapa de sombra ortográfico: guarda a profundidade (distância ao longo da luz)
-struct Sombra {
+pub struct Sombra {
     vp: Mat4,
     res: usize,
     d: Vec<f32>,
-    texel_mundo: f32,
+    pub texel_mundo: f32,
 }
 
-fn raster_sombra(tris: &[Tri], luz: &Luz, res: usize) -> Sombra {
+pub fn raster_sombra(tris: &[Tri], luz: &Luz, res: usize) -> Sombra {
     let r = luz.sombra_raio;
     let eye = luz.sombra_centro + luz.sol_dir * 30.0;
     let view = Mat4::look_at_rh(eye, luz.sombra_centro, Vec3::Y);
@@ -306,7 +311,7 @@ fn raster_sombra(tris: &[Tri], luz: &Luz, res: usize) -> Sombra {
 
 impl Sombra {
     /// sombra macia: PCF 4x4 com filtro bilinear (0 = sombra total, 1 = sol)
-    fn luz(&self, p: Vec3) -> f32 {
+    pub fn luz(&self, p: Vec3) -> f32 {
         let c = self.vp * p.extend(1.0);
         let u = (c.x * 0.5 + 0.5) * self.res as f32 - 0.5;
         let v = (0.5 - c.y * 0.5) * self.res as f32 - 0.5;
@@ -403,7 +408,7 @@ fn aces(x: Vec3) -> Vec3 {
     let (a, b, c, d, e) = (2.51, 0.03, 2.43, 0.59, 0.14);
     ((x * (x * a + b)) / (x * (x * c + d) + e)).clamp(Vec3::ZERO, Vec3::ONE)
 }
-fn to_srgb(x: f32) -> f32 {
+pub fn to_srgb(x: f32) -> f32 {
     if x <= 0.0031308 { x * 12.92 } else { 1.055 * x.powf(1.0 / 2.4) - 0.055 }
 }
 

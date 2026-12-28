@@ -55,6 +55,13 @@ em cada quadro já na pose: ombro, cotovelo, punho e joelho dobram sem abrir. Co
 
 O conceito de 10 s (`cena.rs`) ainda usa os bonecos de peças.
 
+## Traço anime (28/12/2026, guardado: o canal escolheu o three-vrm para os personagens anime)
+Pedido do Sebastião, a partir de uma imagem de referência; o rosto aprovado é o da "prévia 01", sem barba.
+- `anime.rs`: rosto desenhado por pixel (olhos, boca, sobrancelha), cabelo em mechas chapadas com vento, proporções (`Porte`) e o clipe de 8 s.
+- `toon.rs`: sombra em dois tons, traço colorido, fundo pintado em código, pétalas e luz estourada.
+- Uso: `pera-motor --anime --saida x.mp4` (`--de`/`--ate` em segundos, `--quadro T` para uma imagem, `--barba`); `sh anime.sh saida.jpg t1 t2 ...`.
+- Tempo medido no container de 4 núcleos: ~0,5 a 0,7 s por quadro em 1080x1920, com pose nova em todo quadro.
+
 ## Limites conhecidos (próximos passos da 2.0)
 - Vidro simples, sem refração, só nos personagens 2.0; sem desfoque de movimento.
 - Legenda e textos ainda não são desenhados pelo motor (hoje entrariam por cima, como no pipeline atual).

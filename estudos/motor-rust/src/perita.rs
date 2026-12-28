@@ -133,7 +133,7 @@ impl Perita {
         }
         // ---------- corpo + rosto numa casca só ----------
         let r = RostoP { p: *p, x: *x };
-        let m = malhar(&|q| r.d(q), v3(-0.60, -0.06, -0.58), v3(0.60, 1.44, 0.62), 0.0088);
+        let m = malhar(&|q| r.d(q), v3(-0.60, -0.06, -0.58), v3(0.60, 1.44, 0.62), if b.leve { 0.013 } else { 0.0088 });
         let (claro, meio, fundo) = (hex("#F7D648"), hex("#F2B41C"), hex("#DE8A12"));
         pinta(b, &m, corpo, MAT_PERA, 0.42, |q, _| {
             let k = q.y / 1.34;
@@ -230,7 +230,7 @@ impl Perita {
             tubo(&mut m, &mut tg, &esp, Vec3::Z, |u| 0.050 - 0.014 * ss(0.0, 0.25, u), 1.0, 0.035, 14);
             let c: Vec<Vec3> = m.p.iter().map(|&q| galho * (1.0 + 0.25 * ruido3(q * 34.0))).collect();
             b.draw_mat(&m, corpo, MAT_LISO, 0.7, &tg, &c);
-            let mao = monta_mao(pu, e(mm.dedos), e(mm.palma), &mm.fecha, mm.abre, s, 1.75);
+            let mao = monta_mao(pu, e(mm.dedos), e(mm.palma), &mm.fecha, mm.abre, s, 1.75, 1.0);
             let f = e(mm.dedos).normalize();
             let luva = |q: Vec3| {
                 let mut d = mao.d(q) - 0.004;
@@ -241,7 +241,7 @@ impl Perita {
                 d
             };
             let c = pu + f * 0.13;
-            let m = malhar(&luva, c - Vec3::splat(0.25), c + Vec3::splat(0.25), 0.0072);
+            let m = malhar(&luva, c - Vec3::splat(0.25), c + Vec3::splat(0.25), if b.leve { 0.010 } else { 0.0072 });
             pinta(b, &m, corpo, MAT_MALHA, 0.7, |q, _| (hex("#ECE8E0"), q));
             if s < 0.0 {
                 // cabo da lupa atravessa a mão fechada, para o lado do polegar

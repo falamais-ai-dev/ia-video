@@ -98,12 +98,21 @@ pub struct Visual {
     pub detalhe: Vec3,
     pub corte: Corte,
     pub cilios: f32,
+    /// traço anime: escala da cabeça (None = 3D detalhado)
+    pub anime: Option<f32>,
+    pub porte: Porte,
+    /// barba curta (0 = sem, 1 = cheia), só no traço anime
+    pub barba: f32,
 }
+/// proporções do corpo em relação ao boneco 2.0 (1 = igual)
+#[derive(Clone, Copy)]
+pub struct Porte { pub ombro: f32, pub peito: f32, pub cint: f32, pub quad: f32, pub braco: f32, pub perna: f32, pub pesc: f32, pub alto: f32, pub dobra: f32 }
+pub const PORTE: Porte = Porte { ombro: 1.0, peito: 1.0, cint: 1.0, quad: 1.0, braco: 1.0, perna: 1.0, pesc: 1.0, alto: 0.0, dobra: 1.0 };
 pub fn ele() -> Visual {
-    Visual { nome: "ele", pele: hex("#E9B092"), cabelo: hex("#33201A"), iris: hex("#2A66A8"), labio: hex("#C9705F"), camisa: hex("#8F959E"), manga: hex("#8F959E"), gola: hex("#80868F"), calca: hex("#30496B"), detalhe: hex("#FF4F7B"), corte: Corte::Curto, cilios: 0.35 }
+    Visual { nome: "ele", pele: hex("#E9B092"), cabelo: hex("#33201A"), iris: hex("#2A66A8"), labio: hex("#C9705F"), camisa: hex("#8F959E"), manga: hex("#8F959E"), gola: hex("#80868F"), calca: hex("#30496B"), detalhe: hex("#FF4F7B"), corte: Corte::Curto, cilios: 0.35, anime: None, porte: PORTE, barba: 0.0 }
 }
 pub fn ela() -> Visual {
-    Visual { nome: "ela", pele: hex("#E4A586"), cabelo: hex("#4B2C20"), iris: hex("#7A4720"), labio: hex("#C9505A"), camisa: hex("#B83A30"), manga: hex("#22335E"), gola: hex("#22335E"), calca: hex("#27395A"), detalhe: hex("#7B2FE0"), corte: Corte::Longo, cilios: 1.0 }
+    Visual { nome: "ela", pele: hex("#E4A586"), cabelo: hex("#4B2C20"), iris: hex("#7A4720"), labio: hex("#C9505A"), camisa: hex("#B83A30"), manga: hex("#22335E"), gola: hex("#22335E"), calca: hex("#27395A"), detalhe: hex("#7B2FE0"), corte: Corte::Longo, cilios: 1.0, anime: None, porte: PORTE, barba: 0.0 }
 }
 
 pub fn pinta(b: &mut B, m: &Mesh, local: Mat4, mat: u8, rough: f32, f: impl Fn(Vec3, Vec3) -> (Vec3, Vec3) + Sync) {
@@ -176,7 +185,7 @@ impl Rosto {
         d += 0.0035 * (-(q.x / 0.008).powi(2)).exp() * ss(-0.12, -0.105, q.y) * (1.0 - ss(-0.092, -0.08, q.y)) * ss(0.1, 0.18, q.z);
         d
     }
-    fn orelha(&self, p: Vec3) -> f32 {
+    pub fn orelha(&self, p: Vec3) -> f32 {
         let mut q = v3(p.x.abs(), p.y, p.z) - v3(0.246, -0.012, -0.018);
         q = Quat::from_rotation_y(-0.42) * Quat::from_rotation_x(-0.16) * q;
         let mut d = elip(q, Vec3::ZERO, v3(0.022, 0.066, 0.044));
@@ -244,10 +253,10 @@ fn couro(d: Vec3, corte: Corte) -> f32 {
     let lim = if d.z > -0.05 { 0.04 + (testa - 0.04 - 0.10 * ss(0.25, 0.6, lado) * (1.0 - ss(0.75, 0.9, lado))) * frente } else { 0.04 - 0.62 * ss(0.05, 0.5, -d.z) };
     ss(lim - 0.03, lim + 0.05, d.y)
 }
-const CR: Vec3 = Vec3::new(0.0, 0.06, -0.02);
-const CRR: Vec3 = Vec3::new(0.245, 0.262, 0.255);
+pub const CR: Vec3 = Vec3::new(0.0, 0.06, -0.02);
+pub const CRR: Vec3 = Vec3::new(0.245, 0.262, 0.255);
 
-fn rnd(i: u32, k: u32) -> f32 {
+pub fn rnd(i: u32, k: u32) -> f32 {
     let mut x = i.wrapping_mul(747796405).wrapping_add(k.wrapping_mul(2891336453)).wrapping_add(777);
     x ^= x >> 16;
     x = x.wrapping_mul(0x7feb352d);
@@ -260,7 +269,7 @@ fn rnd(i: u32, k: u32) -> f32 {
 pub struct Cabelo { m: Mesh, tan: Vec<Vec3>, tom: Vec<f32> }
 
 /// mantém o fio por fora do crânio
-fn fora_do_cranio(p: Vec3, folga: f32) -> Vec3 {
+pub fn fora_do_cranio(p: Vec3, folga: f32) -> Vec3 {
     let q = (p - CR) / (CRR + Vec3::splat(folga));
     let l = q.length();
     if l < 1.0 { CR + (p - CR) / l.max(1e-4) } else { p }
@@ -470,7 +479,7 @@ fn cabeca(b: &mut B, v: &Visual, p: &Pose, m: Mat4, cab: &Cabelo, peito: Mat4) {
 pub struct Osso { a: Vec3, b: Vec3, ra: f32, rb: f32 }
 pub struct MaoPronta { pub punho: Vec3, f: Vec3, n: Vec3, s: Vec3, pub dedos: Vec<[Osso; 3]>, esc: f32 }
 /// monta os ossos dos dedos. `lado`: +1 mão esquerda, -1 direita. n = para onde a palma olha
-pub fn monta_mao(punho: Vec3, dedos: Vec3, palma: Vec3, fecha: &[f32; 5], abre: f32, lado: f32, esc: f32) -> MaoPronta {
+pub fn monta_mao(punho: Vec3, dedos: Vec3, palma: Vec3, fecha: &[f32; 5], abre: f32, lado: f32, esc: f32, dedo: f32) -> MaoPronta {
     let f = dedos.normalize();
     let n = (palma - f * palma.dot(f)).normalize_or(Vec3::Z);
     // lado do polegar
@@ -490,7 +499,7 @@ pub fn monta_mao(punho: Vec3, dedos: Vec3, palma: Vec3, fecha: &[f32; 5], abre: 
     for i in 0..4 {
         let c = fecha[i + 1];
         let of = [0.0315, 0.0105, -0.0110, -0.0310][i];
-        let comp = [0.076, 0.084, 0.078, 0.062][i] * esc;
+        let comp = [0.076, 0.084, 0.078, 0.062][i] * esc * dedo;
         let r = [0.0158, 0.0162, 0.0155, 0.0138][i] * esc;
         let a = punho + (f * [0.090, 0.094, 0.090, 0.081][i] + s * of) * esc;
         let leque = (1.0 - c) * abre * [0.26, 0.07, -0.12, -0.34][i];
@@ -562,12 +571,19 @@ impl Boneco {
     }
 
     pub fn desenha(&self, b: &mut B, pos: Vec3, giro: f32, p: &Pose) {
+        self.desenha_em(b, pos, giro, p, 0.0)
+    }
+    /// `t` move o cabelo ao vento no modo anime
+    pub fn desenha_em(&self, b: &mut B, pos: Vec3, giro: f32, p: &Pose, t: f32) {
         let raiz = Mat4::from_translation(pos + Vec3::Y * p.y) * Mat4::from_rotation_y(giro + p.gira);
-        b.grp(raiz, |b| self.corpo(b, p));
+        b.grp(raiz, |b| self.corpo(b, p, t));
     }
 
-    fn corpo(&self, b: &mut B, p: &Pose) {
+    fn corpo(&self, b: &mut B, p: &Pose, tempo: f32) {
         let v = &self.v;
+        let g = v.porte;
+        // traço chapado não mostra detalhe miúdo: malha mais grossa e mais rápida
+        let grao = if v.anime.is_some() { 1.5 } else { 1.0 };
         let q0 = v3(p.quadril, ALT_QUADRIL - p.agacha, -p.agacha * 0.30);
         let peito = Mat4::from_translation(q0) * Mat4::from_rotation_z(p.quadril * 0.9) * Mat4::from_rotation_x(p.inclina) * Mat4::from_rotation_y(p.torce);
         let inv = peito.inverse();
@@ -585,7 +601,7 @@ impl Boneco {
         for (i, s) in [1.0f32, -1.0].into_iter().enumerate() {
             let t = perna[i].2;
             let m = Mat4::from_translation(v3(t.x, t.y - 0.115, t.z + 0.030)) * Mat4::from_rotation_y(s * 0.16) * Mat4::from_rotation_x(ar * 0.45) * Mat4::from_scale(v3(s, 1.0, 1.0));
-            for (mm, mat, rough, loc, cor) in &self.tenis {
+            for (mm, mat, rough, loc, cor) in self.tenis.iter().filter(|_| !b.leve).collect::<Vec<_>>() {
                 // espelhar inverte a ordem dos vértices
                 if s < 0.0 {
                     let mut e = mm.clone();
@@ -599,14 +615,14 @@ impl Boneco {
         // ---------- calça ----------
         let calca = |x: Vec3| -> f32 {
             let l = x - q0;
-            let ry = perfil(&[(-0.10, 0.160), (0.0, 0.168), (0.08, 0.158)], l.y);
-            let rz = 0.128;
+            let ry = perfil(&[(-0.10, 0.160), (0.0, 0.168), (0.08, 0.158)], l.y) * perfil(&[(-0.06, g.quad), (0.07, g.cint * 0.98)], l.y);
+            let rz = 0.128 * perfil(&[(-0.06, g.quad), (0.07, 0.35 + 0.62 * g.cint)], l.y);
             let q = v3(l.x / ry, 0.0, l.z / rz).length();
             let mut d = ((q - 1.0) * rz).max((l.y - 0.09).max(-0.085 - l.y));
             for (i, s) in [1.0f32, -1.0].into_iter().enumerate() {
                 let (h, k, t) = perna[i];
-                let (dc, tc) = cone(x, h - v3(0.0, 0.02, 0.0), k, 0.089, 0.079);
-                let (dp, tp) = cone(x, k, t + (k - t) * 0.03, 0.080, 0.073);
+                let (dc, tc) = cone(x, h - v3(0.0, 0.02, 0.0), k, 0.089 * g.perna, 0.079 * g.perna);
+                let (dp, tp) = cone(x, k, t + (k - t) * 0.03, 0.080 * g.perna, 0.073);
                 // dobras: joelho e tornozelo, irregulares
                 let nz = ruido3(x * 11.0 + v3(s * 3.0, 0.0, 0.0));
                 let tras = ss(0.02, -0.06, (x - k).z);
@@ -630,7 +646,7 @@ impl Boneco {
             d
         };
         let (mn, mx) = caixa_de(&[q0 + v3(-0.21, 0.1, -0.17), q0 + v3(0.21, 0.0, 0.17), perna[0].1, perna[1].1, perna[0].2, perna[1].2], 0.12);
-        let m = malhar(&calca, mn, mx, 0.0072);
+        let m = malhar(&calca, mn, mx, 0.0072 * grao);
         pinta(b, &m, Mat4::IDENTITY, MAT_JEANS, 0.8, |x, _| {
             let i = if x.x > q0.x { 0 } else { 1 };
             let s = if i == 0 { 1.0 } else { -1.0 };
@@ -660,25 +676,25 @@ impl Boneco {
             let dir = e(mm.dir).normalize();
             // clavícula: o ombro sobe e avança quando o braço levanta
             let sobe = ss(-0.2, 0.9, dir.y);
-            let o = v3(s * (0.170 - 0.022 * sobe), 0.415 + 0.050 * sobe + p.ombros * 0.03, 0.0 + 0.02 * dir.z.max(0.0));
+            let o = v3(s * (0.170 - 0.022 * sobe) * g.ombro, 0.415 + 0.050 * sobe + p.ombros * 0.03, 0.0 + 0.02 * dir.z.max(0.0));
             let alvo = o + dir * mm.estica * (BR.0 + BR.1);
             let (co, pu) = ik(o, alvo, BR.0, BR.1, e(mm.cotovelo));
-            let mao = monta_mao(pu, e(mm.dedos), e(mm.palma), &mm.fecha, mm.abre, s, 1.0);
+            let mao = monta_mao(pu, e(mm.dedos), e(mm.palma), &mm.fecha, mm.abre, s, 1.0, if v.anime.is_some() { 1.22 } else { 1.0 });
             br.push((o, co, pu, mao, s, sobe));
         }
         let mpeito = peito;
         for (o, co, pu, mao, s, _) in &br {
             let (s, o, co, pu) = (*s, *o, *co, *pu);
             let braco = |x: Vec3| -> f32 {
-                let a = cone(x, o, co, 0.054, 0.0455).0.max(0.085 - (x - o).dot((co - o).normalize()));
-                let (mut f, t) = cone(x, co, pu, 0.0455, 0.0305);
+                let a = cone(x, o, co, 0.054 * g.braco, 0.0455 * g.braco).0.max(0.085 - (x - o).dot((co - o).normalize()));
+                let (mut f, t) = cone(x, co, pu, 0.0455 * g.braco, 0.0305 * g.braco);
                 f -= 0.0055 * (t * PI).sin() * (1.0 - t);
                 let d = smin(a, f, 0.03);
                 smin(d, mao.d(x), 0.022)
             };
             let pts = [co, pu, mao.dedos[1][2].b, mao.dedos[2][2].b, mao.dedos[4][2].b, mao.dedos[0][2].b, o + (co - o) * 0.3];
             let (mn, mx) = caixa_de(&pts, 0.062);
-            let m = malhar(&braco, mn, mx, 0.0048);
+            let m = malhar(&braco, mn, mx, 0.0048 * grao.min(1.2));
             pinta(b, &m, mpeito, MAT_PELE, 0.5, |x, _| {
                 let verm = hex("#E2664E");
                 let mut c = v.pele;
@@ -692,17 +708,18 @@ impl Boneco {
             });
         }
         // pescoço
-        let mc = peito * Mat4::from_translation(v3(0.0, PESC, 0.0)) * Mat4::from_rotation_y(p.cab.y) * Mat4::from_rotation_x(p.cab.x) * Mat4::from_rotation_z(p.cab.z) * Mat4::from_translation(v3(0.0, CAB, 0.02));
+        let mc = peito * Mat4::from_translation(v3(0.0, PESC + g.alto, 0.0)) * Mat4::from_rotation_y(p.cab.y) * Mat4::from_rotation_x(p.cab.x) * Mat4::from_rotation_z(p.cab.z) * Mat4::from_translation(v3(0.0, CAB, 0.02));
         let nuca = inv.transform_point3(mc.transform_point3(v3(0.0, -0.13, -0.035)));
-        let pesc = |x: Vec3| smin(cone(x, v3(0.0, 0.42, -0.012), nuca, 0.074, 0.068).0, cone(x, v3(-0.11, 0.425, -0.01), v3(0.11, 0.425, -0.01), 0.045, 0.045).0, 0.06);
-        let m = malhar(&pesc, v3(-0.18, 0.36, -0.13), v3(0.18, 0.80, 0.14), 0.0072);
+        let fino = g.pesc;
+        let pesc = |x: Vec3| smin(cone(x, v3(0.0, 0.42, -0.012), nuca, 0.074 * fino, 0.068 * fino).0, cone(x, v3(-0.11, 0.425, -0.01), v3(0.11, 0.425, -0.01), 0.045, 0.045).0, 0.06);
+        let m = malhar(&pesc, v3(-0.18, 0.36, -0.13), v3(0.18, 0.86, 0.14), 0.0072);
         pinta(b, &m, peito, MAT_PELE, 0.5, |x, _| (v.pele, x));
 
         // ---------- camiseta: tronco e mangas numa peça só ----------
         let barra = -0.085;
         let camisa = |x: Vec3, casca: bool| -> f32 {
-            let rx = perfil(&[(-0.10, 0.205), (0.06, 0.188), (0.22, 0.192), (0.345, 0.198), (0.425, 0.160), (0.485, 0.096), (0.53, 0.082)], x.y);
-            let rz = perfil(&[(-0.10, 0.160), (0.08, 0.146), (0.26, 0.146), (0.40, 0.118), (0.485, 0.088), (0.53, 0.082)], x.y);
+            let rx = perfil(&[(-0.10, 0.205), (0.06, 0.188), (0.22, 0.192), (0.345, 0.198), (0.425, 0.160), (0.485, 0.096), (0.53, 0.082)], x.y) * perfil(&[(-0.10, 0.12 + 0.88 * g.quad), (0.0, 0.08 + 0.92 * g.quad), (0.13, g.cint), (0.32, g.peito), (0.44, 1.0)], x.y);
+            let rz = perfil(&[(-0.10, 0.160), (0.08, 0.146), (0.26, 0.146), (0.40, 0.118), (0.485, 0.088), (0.53, 0.082)], x.y) * perfil(&[(-0.10, 0.14 + 0.88 * g.quad), (0.0, 0.10 + 0.90 * g.quad), (0.13, 0.35 + 0.65 * g.cint), (0.30, 0.5 + 0.5 * g.peito), (0.44, 1.0)], x.y);
             let q = v3(x.x / rx, 0.0, (x.z - 0.004) / rz);
             let l = q.length();
             // seção um pouco retangular: mais tronco, menos tubo
@@ -714,14 +731,14 @@ impl Boneco {
             for (o, co, _, _, s, sobe) in &br {
                 let eixo = (*co - *o).normalize();
                 let fim = *o + eixo * 0.150;
-                let (dm, t) = cone(x, *o - v3(s * 0.03, 0.0, 0.0), fim, 0.074, 0.077);
+                let (dm, t) = cone(x, *o - v3(s * 0.03, 0.0, 0.0), fim, 0.074 * (0.4 + 0.6 * g.braco), 0.077 * (0.4 + 0.6 * g.braco));
                 // a manga é cortada e oca antes de se juntar ao tronco: braço junto do corpo não come o tecido
                 let al = (x - *o).dot(eixo);
                 let mut dm = dm + 0.0022 * (-((al - 0.133) / 0.0022).powi(2)).exp();
                 if casca { dm = dm.max(al - 0.150).max(-((dm + 0.017).max(0.095 - al))); }
                 d = smin(d, dm, 0.055 - 0.050 * ss(0.03, 0.11, al));
                 // dobras que nascem da axila e abrem para o peito e para a manga
-                let ax = v3(s * 0.165, 0.300 + 0.05 * sobe, 0.0);
+                let ax = v3(s * 0.165 * g.ombro, 0.300 + 0.05 * sobe, 0.0);
                 let r = x - ax;
                 let ang = r.y.atan2(-r.x * s);
                 let dist = r.length();
@@ -734,7 +751,7 @@ impl Boneco {
             let cint = ss(0.17, 0.02, x.y) * ss(barra - 0.01, barra + 0.05, x.y);
             sulco += 0.0068 * (x.y * 56.0 + (x.x * 7.0 + p.inclina * 4.0 + p.torce * x.x * 40.0).sin() * 1.5 + nz * 2.6).sin() * cint;
             sulco += 0.0040 * (x.x * 34.0 + nz * 3.0 + x.y * 9.0).sin() * ss(0.30, 0.10, x.y);
-            d += sulco;
+            d += sulco * g.dobra;
             if casca {
                 // bainhas com costura
                 let bh = barra + 0.010 * nz;
@@ -752,19 +769,20 @@ impl Boneco {
         let mut pts = vec![v3(-0.22, barra, -0.17), v3(0.22, 0.52, 0.17)];
         for (o, co, _, _, _, _) in &br { pts.push(*o + (*co - *o).normalize() * 0.15); }
         let (mn, mx) = caixa_de(&pts, 0.10);
-        let m = malhar(&|x| camisa(x, true), mn, mx, 0.0048);
+        let m = malhar(&|x| camisa(x, true), mn, mx, 0.0048 * grao.min(1.15));
         pinta(b, &m, peito, MAT_MALHA, 0.85, |x, _| {
             let mut c = v.camisa;
             let mut loc = x;
+            let borda_m = if v.anime.is_some() { 0.0032 } else { 0.0012 };
             for (o, co, _, _, s, _) in &br {
                 let eixo = (*co - *o).normalize();
                 let al = (x - *o).dot(eixo);
                 // manga raglã: a costura vai da axila até a gola
                 let axila = 0.300;
-                let manga = (x.x * s - (0.166 - (x.y - axila) * 0.42)).min((x.y - axila) * 0.9 + (x.x * s - 0.166).max(0.0) * 3.0).max((al - 0.06).min(0.096 - (x - *o - eixo * al).length()).min(x.x * s - 0.200));
-                c = c.lerp(v.manga, ss(-0.0012, 0.0012, manga));
+                let manga = (x.x * s - (0.166 * g.ombro - (x.y - axila) * 0.42 * g.ombro)).min((x.y - axila) * 0.9 + (x.x * s - 0.166 * g.ombro).max(0.0) * 3.0).max((al - 0.06).min(0.096 - (x - *o - eixo * al).length()).min(x.x * s - 0.200 * g.ombro));
+                c = c.lerp(v.manga, ss(-borda_m, borda_m, manga));
                 if al > 0.03 { loc = v3((x - *o - eixo * al).length() * 0.0 + x.z, al, x.x - eixo.x * al); }
-                c *= 1.0 - 0.40 * (-(manga / 0.0030).powi(2)).exp();
+                if v.anime.is_none() { c *= 1.0 - 0.40 * (-(manga / 0.0030).powi(2)).exp(); }
                 c *= 1.0 - 0.22 * (-((al - 0.133) / 0.0026).powi(2)).exp() * ss(0.115, 0.105, (x - *o - eixo * al).length());
             }
             c *= 1.0 - 0.22 * (-((x.y - barra - 0.022 - 0.010 * ruido3(x * 8.5 + v3(1.7, 0.0, 0.0))) / 0.0026).powi(2)).exp();
@@ -774,9 +792,14 @@ impl Boneco {
         let mut mg = Mesh::default();
         let mut tg = vec![];
         let anel: Vec<Vec3> = (0..=64).map(|i| { let a = i as f32 / 64.0 * TAU; let (s, c) = a.sin_cos(); let z = 0.094 * s; v3(0.099 * c, 0.490 - 0.16 * z, z) }).collect();
-        tubo(&mut mg, &mut tg, &anel, Vec3::Y, |_| 0.0125, 1.45, 0.0, 14);
-        pinta(b, &mg, peito, MAT_MALHA, 0.85, |x, _| { let a = x.z.atan2(x.x); (v.gola * (0.92 + 0.10 * (a * 75.0).sin()), x) });
+        let rg = if v.anime.is_some() { 0.0085 } else { 0.0125 };
+        tubo(&mut mg, &mut tg, &anel, Vec3::Y, |_| rg, 1.45, 0.0, 14);
+        pinta(b, &mg, peito, MAT_MALHA, 0.85, |x, _| { let a = x.z.atan2(x.x); (v.gola * (0.92 + if v.anime.is_some() { 0.0 } else { 0.10 * (a * 75.0).sin() }), x) });
 
+        if let Some(esc) = v.anime {
+            crate::anime::cabeca(b, v, p, mc * Mat4::from_translation(v3(0.0, -0.215 * (1.0 - esc) - 0.055, 0.0)) * Mat4::from_scale(Vec3::splat(esc)), tempo);
+            return;
+        }
         cabeca(b, v, p, mc, &self.cab, peito);
     }
 }
