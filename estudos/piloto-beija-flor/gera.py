@@ -1,0 +1,12 @@
+# Uma geração por personagem; tom neutro e animado, nada de sussurro, esforço ou carinho.
+import json,os,urllib.request,base64,sys
+K=os.environ['ELEVENLABS_API_KEY'];V=dict(Ele='tS45q0QcrDHqHoaWdCDR',Ela='YklVF5l1Q8os8glyd5SM',Perita='HReOQZPV9tH5iTEnSbGo')
+F=[('Perita','Pergunta do dia: esse beija-flor morreu?','curious'),('Perita','Não! Ele desligou pra não morrer. Ajudantes, fantasia!','cheerful'),('Ele','Por que eu sou o passarinho?','annoyed'),('Ela','Porque a flor sou eu.','deadpan'),('Perita','Beija-flor, bate esse pandeiro vinte vezes por segundo!','cheerful'),('Ele','Vinte?! Meu braço vai sair voando!','surprised'),('Perita','O coração dele consegue! Voando, são mil e duzentas batidas por minuto.','excited'),('Ele','Que fome! Flor, me vê mais um néctar!','cheerful'),('Ela','De novo? Você passou o dia inteiro aqui!','annoyed'),('Perita','E aí anoitece.','calm'),('Ela','Fechamos! Volta amanhã.','deadpan'),('Ele','Amanhã?! Vou morrer de fome dormindo!','surprised'),('Perita','Por isso existe o modo economia! O coração cai pra umas cinquenta batidas. O corpo esfria uns vinte graus.','cheerful'),('Ela','Cinco por cento de bateria.','deadpan'),('Perita','Quase isso! Num estudo, eles desligavam com cinco por cento de gordura no corpo.','cheerful'),('Ela','E onde é que liga?','curious'),('Perita','Ele liga sozinho! Treme os músculos até esquentar, de dez a trinta minutos.','cheerful'),('Ele','Voltei! A flor já abriu?','cheerful'),('Perita','Então, e aquele do galho?','curious'),('Ela','Tava só economizando bateria!','cheerful'),('Perita','E você, que bicho já te deu um susto desses?','cheerful')]
+json.dump([dict(id=f'b{i+1:02d}',quem=q,texto=t) for i,(q,t,_) in enumerate(F)],open('falas.json','w'),ensure_ascii=False,indent=1)
+tot=0
+for q in V:
+    ids=[[f'b{i+1:02d}',f'[{g}] {t}'] for i,(w,t,g) in enumerate(F) if w==q];tx='\n\n'.join(t for _,t in ids)
+    r=urllib.request.Request(f'https://api.elevenlabs.io/v1/text-to-speech/{V[q]}/with-timestamps?output_format=mp3_44100_128',data=json.dumps(dict(text=tx,model_id='eleven_v4',language_code='pt',voice_settings=dict(stability=.5))).encode(),headers={'xi-api-key':K,'Content-Type':'application/json'})
+    with urllib.request.urlopen(r) as h:d=json.load(h);tot+=int(h.headers.get('character-cost') or 0)
+    open(q+'.mp3','wb').write(base64.b64decode(d['audio_base64']));json.dump(dict(ids=ids,al=d['alignment']),open(q+'.json','w'),ensure_ascii=False)
+print('custo',tot)
