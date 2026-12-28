@@ -1,0 +1,16 @@
+[package]
+name = "pera-motor"
+version = "0.1.0"
+edition = "2021"
+description = "Motor de animação 3D em software (CPU) do Pera AI: conceito da versão 2.0"
+license = "MIT"
+
+[dependencies]
+glam = "0.29"
+rayon = "1.10"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+debug = false
