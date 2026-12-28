@@ -84,9 +84,10 @@ const TR={};for(const[q,a,f]of FALAS)TR[q]=(TR[q]??[]).concat(ensaio(f,a,16));
 window.falas=o=>{for(const q in o)TR[q]=o[q].flatMap(trilha)};
 const pisca=(t,o)=>{const b=(t+o)%2.9;return b<.17?Math.sin(b/.17*Math.PI):0};
 function rosto(c,t,o,joy,q){const e=c.vrm.expressionManager,b=boca(TR[q],t);for(const k in b)e.setValue(k,Math.min(1,b[k]*1.35)*(1-joy*.4));e.setValue('blink',joy>.6?0:pisca(t,o));e.setValue('happy',joy)}
-const CENAS=[{fim:2.8,q:['ele'],b:0},{fim:5.3,q:['ela'],b:1},{fim:8.1,q:['per'],b:2},{fim:10.4,q:['ele','ela','per'],b:0}];
+let CENAS=[{fim:2.8,q:['ele'],b:0},{fim:5.3,q:['ela'],b:1},{fim:8.1,q:['per'],b:2},{fim:10.4,q:['ele','ela','per'],b:0}];
+CENAS.forEach((c,i)=>c.tipo=i);window.roteiro=r=>{CENAS=r.cenas;for(const q in TR)TR[q]=[];falas(r.falas)};
 let ant=-1;
-window.quadro=t=>{const i=Math.max(0,CENAS.findIndex(s=>t<s.fim)),s=CENAS[t<10.4?i:3],a=i?CENAS[i-1].fim:0,u=t-a,p=u/(s.fim-a),ele=chars[0],ela=chars[1],tem=q=>s.q.includes(q);
+window.quadro=t=>{let n0=CENAS.findIndex(s=>t<s.fim);if(n0<0)n0=CENAS.length-1;const s=CENAS[n0],i=s.tipo,a=n0?CENAS[n0-1].fim:0,u=t-a,p=u/(s.fim-a),ele=chars[0],ela=chars[1],tem=q=>s.q.includes(q);
  ele.vrm.scene.visible=tem('ele');ela.vrm.scene.visible=tem('ela');per.scene.visible=tem('per');pet.visible=true;
  const anda=(c,n)=>{for(let k=0;k<n;k++)c.vrm.update(1/30)},n=i!==ant?25:1;ant=i;
  if(i===0){const w=sv(.1,.45,u)*(1-sv(1.35,1.75,u));ele.vrm.scene.position.set(0,0,0);ele.pose(Z.fala,u+.4,D=>{acena(D,w,u);vira(D,.10*Math.sin(u*1.7),.05*Math.sin(u*4.3),-.05+.05*Math.sin(u*2.3))},.75);rosto(ele,t,.9,.0,'ele');cam.fov=27;cam.position.set(.36-.30*p,1.50,3.35-.40*p);cam.lookAt(-.13+.08*p,1.36,0);fundo(0,-.02+.03*p,0)}
@@ -94,7 +95,7 @@ window.quadro=t=>{const i=Math.max(0,CENAS.findIndex(s=>t<s.fim)),s=CENAS[t<10.4
  if(i===2||i===3){let y=0,vy=0,q=1,x=0,z=0,vi=0,mE=[.52,.44,.16],mD=[-.56,.60,.30],gD=[.25,0,.10],gE=[0,0,-2.5];
   const pulo=(u0,d,h)=>{const k=(u-u0)/d;if(k>-.35&&k<0)q=1-.13*Math.sin((k+.35)/.35*Math.PI/2);else if(k>=0&&k<1){y=4*h*k*(1-k);vy=4*h*(1-2*k);q=1+.07*Math.cos(k*Math.PI)**2}else if(k>=1&&k<2)q=1-.15*Math.exp(-(k-1)*5)*Math.cos((k-1)*9)};
   per.scene.scale.setScalar(i===3?.60:.84);
-  if(i===2){x=-.72*(1-sv(-.1,.5,u));pulo(0,.5,.32);const l=sv(1.0,1.35,u)*(1-sv(2.2,2.5,u));mD=[-.50+.26*l,.60+.03*l,.30+.24*l];gD=[.25,.0,.10-.12*l];mE=[.52-.02*l,.44+.42*sv(.6,.9,u)*(1-l),.16];gE=[0,0,-2.5+2.1*sv(.6,.9,u)*(1-l)];vi=.10*Math.sin(u*2.2)}
+  if(i===2){x=-.72*(1-sv(-.1,.5,u));pulo(0,.5,.32);const c=u%3.4,l=sv(1.0,1.35,c)*(1-sv(2.2,2.5,c));mD=[-.50+.26*l,.60+.03*l,.30+.24*l];gD=[.25,.0,.10-.12*l];mE=[.52-.02*l,.44+.42*sv(.6,.9,u)*(1-l),.16];gE=[0,0,-2.5+2.1*sv(.6,.9,u)*(1-l)];vi=.10*Math.sin(u*2.2)}
   else{x=0;z=.75;pulo(.35,.45,.26);if(u>1.0)pulo(1.15,.45,.26);const l=sv(.25,.5,u);mE=[.62,.44+.52*l,.14];gE=[0,0,-2.5+2.2*l];mD=[-.60,.60+.30*l,.24]}
   per.scene.position.set(x,0,z);const b=boca(TR.per,t);per.update(t,{pisca:pisca(t,1.6),olho:i===2?[.5*Math.sin(u*1.5),.1]:[0,.2],boca:b,sobr:.5+.4*Math.sin(t*5)*(b.aa+b.ee+b.oh),susto:i===3?.6:0},{y,vy,estica:q*(1+.012*Math.sin(t*4)),tomba:.05*Math.sin(t*2.4),vira:vi,maoE:mE,maoD:mD,girE:gE,girD:gD});
   if(i===2){cam.fov=27;cam.position.set(.35-.35*p,.85,4.5-.4*p);cam.lookAt(0,.66,0);fundo(2,-.02+.03*p,0)}
