@@ -50,7 +50,7 @@ impl B {
             caixas: HashMap::new(),
             outras: HashMap::new(),
             esf: Rc::new(mesh::sphere(28, 18)),
-            esf_peq: Rc::new(mesh::sphere(10, 7)),
+            esf_peq: Rc::new(mesh::sphere(18, 12)),
             sem_sombra: false,
         }
     }
@@ -78,8 +78,23 @@ impl B {
                 Some(cs) => [cs[a], cs[b], cs[c]],
                 None => [cor; 3],
             };
-            self.tris.push(Tri { p: [ps[a], ps[b], ps[c]], n: [ns[a], ns[b], ns[c]], c: cc, rough, emit, sombra: sombra && !self.sem_sombra });
+            self.tris.push(Tri { p: [ps[a], ps[b], ps[c]], n: [ns[a], ns[b], ns[c]], c: cc, rough, emit, sombra: sombra && !self.sem_sombra, mat: 0, loc: [Vec3::ZERO; 3] });
         }
+    }
+    /// malha com cor, aspereza e coordenada local por vértice (personagens de corpo contínuo).
+    /// `gira_loc`: a coordenada local é uma direção (fio de cabelo) e acompanha a transformação.
+    pub fn draw_mat(&mut self, m: &Mesh, local: Mat4, mat: u8, rough: f32, loc: &[Vec3], cor: &[Vec3]) {
+        let mm = self.top() * local;
+        let m3 = Mat3::from_mat4(mm);
+        let nm = m3.inverse().transpose();
+        let ps: Vec<Vec3> = m.p.iter().map(|&p| mm.transform_point3(p)).collect();
+        let ns: Vec<Vec3> = m.n.iter().map(|&n| (nm * n).normalize_or_zero()).collect();
+        let gira = mat == crate::raster::MAT_CABELO;
+        self.tris.extend(m.t.iter().map(|t| {
+            let [a, b, c] = t.map(|i| i as usize);
+            let l = |i: usize| if gira { m3 * loc[i] } else { loc[i] };
+            Tri { p: [ps[a], ps[b], ps[c]], n: [ns[a], ns[b], ns[c]], c: [cor[a], cor[b], cor[c]], rough, emit: 0.0, sombra: true, mat, loc: [l(a), l(b), l(c)] }
+        }));
     }
     /// caixa arredondada
     pub fn rb(&mut self, p: [f32; 3], rot: [f32; 3], s: [f32; 3], r: f32, cor: Vec3, rough: f32) {

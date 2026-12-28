@@ -4,8 +4,13 @@
 //! Gera vídeo 1080x1920, 30 fps, mandando os quadros crus para o ffmpeg.
 mod anim;
 mod cena;
+mod folha;
 mod mesh;
+mod perita;
+mod pessoa;
 mod raster;
+mod sdf;
+mod teste;
 
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -19,6 +24,23 @@ fn tem(nome: &str) -> bool {
     std::env::args().any(|x| x == nome)
 }
 
+pub fn abre_video(cfg: &raster::Config, saida: &str) -> std::process::Child {
+    Command::new("ffmpeg")
+        .args(["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", &format!("{}x{}", cfg.w, cfg.h), "-r", "30", "-i", "-", "-c:v", "libx264", "-preset", "medium", "-crf", "16", "-pix_fmt", "yuv420p", "-movflags", "+faststart", saida])
+        .stdin(Stdio::piped())
+        .spawn()
+        .expect("ffmpeg")
+}
+pub fn salva_png(rgb: &[u8], w: usize, h: usize, png: &str) {
+    let mut ff = Command::new("ffmpeg")
+        .args(["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", &format!("{w}x{h}"), "-i", "-", "-frames:v", "1", "-update", "1", png])
+        .stdin(Stdio::piped())
+        .spawn()
+        .expect("ffmpeg");
+    ff.stdin.take().unwrap().write_all(rgb).unwrap();
+    ff.wait().unwrap();
+}
+
 fn main() {
     let fps = 30.0;
     let cfg = raster::Config {
@@ -28,6 +50,14 @@ fn main() {
         sombra_res: arg("--sombra").and_then(|v| v.parse().ok()).unwrap_or(2048),
         ao: !tem("--sem-ao"),
     };
+    if let Some(q) = arg("--folha") {
+        folha::quadro(&q, &arg("--png").unwrap_or_else(|| "folha.png".into()), &cfg);
+        return;
+    }
+    if tem("--teste") {
+        teste::roda(&cfg, &arg("--saida").unwrap_or_else(|| "saida/teste.mp4".into()), arg("--quadro").and_then(|v| v.parse().ok()));
+        return;
+    }
     let luz = cena::luz();
     let mut b = cena::B::new();
 
@@ -40,14 +70,7 @@ fn main() {
         let cam = cena::camera_em(t);
         let qd = raster::render(&b.tris, &cam, &luz, &cfg);
         eprintln!("t={t:.2}s  {} triângulos  {:.0} ms", b.tris.len(), t0.elapsed().as_secs_f64() * 1000.0);
-        let mut ff = Command::new("ffmpeg")
-            .args(["-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", &format!("{}x{}", cfg.w, cfg.h), "-i", "-", "-frames:v", "1", &png])
-            .stdin(Stdio::piped())
-            .spawn()
-            .expect("ffmpeg");
-        ff.stdin.as_mut().unwrap().write_all(&qd.rgb).unwrap();
-        drop(ff.stdin.take());
-        ff.wait().unwrap();
+        salva_png(&qd.rgb, cfg.w, cfg.h, &png);
         return;
     }
 

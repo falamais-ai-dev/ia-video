@@ -16,7 +16,19 @@ pub struct Tri {
     /// brilho próprio (0..1), para partículas/brilhos
     pub emit: f32,
     pub sombra: bool,
+    /// tipo de material (ver MAT_*)
+    pub mat: u8,
+    /// coordenada local (trama do tecido, olho, casca) ou direção do fio (cabelo)
+    pub loc: [Vec3; 3],
 }
+pub const MAT_LISO: u8 = 0;
+pub const MAT_PELE: u8 = 1;
+pub const MAT_MALHA: u8 = 2;
+pub const MAT_CABELO: u8 = 3;
+pub const MAT_OLHO: u8 = 4;
+pub const MAT_JEANS: u8 = 5;
+pub const MAT_PERA: u8 = 6;
+pub const MAT_VIDRO: u8 = 7;
 
 pub struct Camera {
     pub pos: Vec3,
@@ -249,7 +261,7 @@ fn raster_sombra(tris: &[Tri], luz: &Luz, res: usize) -> Sombra {
     let view = Mat4::look_at_rh(eye, luz.sombra_centro, Vec3::Y);
     let proj = Mat4::orthographic_rh_gl(-r, r, -r, r, 1.0, 60.0);
     let vp = proj * view;
-    let so: Vec<Tri> = tris.iter().filter(|t| t.sombra).copied().collect();
+    let so: Vec<Tri> = tris.iter().filter(|t| t.sombra && t.mat != MAT_VIDRO).copied().collect();
     // sem descarte de face: peças finas também fazem sombra
     let rts = setup(&so, vp, res, res, false);
     let bins = bin(&rts, res);
@@ -298,7 +310,7 @@ impl Sombra {
         let c = self.vp * p.extend(1.0);
         let u = (c.x * 0.5 + 0.5) * self.res as f32 - 0.5;
         let v = (0.5 - c.y * 0.5) * self.res as f32 - 0.5;
-        let z = c.z - 0.0015;
+        let z = c.z - 0.00022;
         let r = self.res as isize;
         let (fu, fv) = (u.floor(), v.floor());
         let (au, av) = (u - fu, v - fv);
@@ -315,6 +327,75 @@ impl Sombra {
             }
         }
         acc / 16.0
+    }
+}
+
+fn passo(a: f32, b: f32, x: f32) -> f32 {
+    crate::sdf::ss(a, b, x)
+}
+
+/// detalhe fino por pixel: trama da malha, sarja do jeans, pintas da pera, íris
+fn detalhe(mat: u8, n: Vec3, alb: Vec3, lo: Vec3, px: f32) -> (Vec3, Vec3) {
+    use crate::sdf::ruido3;
+    match mat {
+        MAT_PELE => {
+            let f = 1.0 - passo(0.0006, 0.002, px);
+            let m = ruido3(lo * 26.0) * 0.025 + ruido3(lo * 420.0) * 0.035 * f;
+            (n, alb * (1.0 + m))
+        }
+        MAT_MALHA => {
+            // malha de camiseta: colunas em V
+            let f = 1.0 - passo(0.0003, 0.0007, px);
+            let u = (lo.x + lo.z) * 1300.0;
+            let v = lo.y * 1300.0 + (u.sin()).abs() * 1.4;
+            let alt = u.sin() * 0.5 + v.sin() * 0.5;
+            let mescla = ruido3(lo * Vec3::new(90.0, 380.0, 90.0)) * 0.05 + ruido3(lo * 9.0) * 0.03;
+            ((n + Vec3::new(u.cos(), v.cos(), 0.0) * 0.10 * f).normalize(), alb * (1.0 + alt * 0.05 * f + mescla))
+        }
+        MAT_JEANS => {
+            let f = 1.0 - passo(0.0004, 0.0012, px);
+            let d = ((lo.x + lo.z) * 0.8 + lo.y) * 1200.0;
+            let fio = ruido3(lo * Vec3::new(330.0, 24.0, 330.0));
+            let gasto = ruido3(lo * 7.0) * 0.06;
+            ((n + Vec3::new(d.cos(), d.cos(), 0.0) * 0.12 * f).normalize(), alb * (1.0 + d.sin() * 0.14 * f + fio * 0.12 * (0.35 + 0.65 * f) + gasto))
+        }
+        MAT_PERA => {
+            // casca: pintinhas (lenticelas) e mancha suave
+            let q = lo * 26.0;
+            let c = q.floor();
+            let mut pinta = 0.0f32;
+            for i in 0..27 {
+                let g = c + Vec3::new((i % 3) as f32 - 1.0, (i / 3 % 3) as f32 - 1.0, (i / 9) as f32 - 1.0);
+                let j = Vec3::new(ruido3(g * 7.31), ruido3(g * 5.17 + 9.0), ruido3(g * 3.73 + 4.0)) * 0.5 + 0.5;
+                let raio = 0.09 + 0.12 * (ruido3(g * 9.7) * 0.5 + 0.5);
+                pinta = pinta.max(1.0 - passo(raio * 0.6, raio, (g + j - q).length()));
+            }
+            let m = ruido3(lo * 5.0) * 0.05 + ruido3(lo * 17.0) * 0.03;
+            (n, (alb * (1.0 + m)).lerp(Vec3::new(0.36, 0.17, 0.02), pinta * 0.55))
+        }
+        MAT_OLHO => {
+            // lo = direção no globo (z = para onde olha); alb = cor da íris
+            let d = lo.normalize_or_zero();
+            let r = (d.x * d.x + d.y * d.y).sqrt();
+            let ang = d.y.atan2(d.x);
+            const RI: f32 = 0.63;
+            const RP: f32 = 0.32;
+            let aa = 0.02;
+            let branco = Vec3::new(0.84, 0.82, 0.80).lerp(Vec3::new(0.80, 0.55, 0.48), passo(0.72, 1.0, r) * 0.5);
+            let k = r / RI;
+            let raios = ruido3(Vec3::new(ang.cos() * 9.0, ang.sin() * 9.0, k * 1.6)) * 0.5 + ruido3(Vec3::new(ang.cos() * 22.0, ang.sin() * 22.0, k * 2.5)) * 0.5;
+            // íris côncava: mais clara embaixo, escura no alto
+            let fundo = 1.0 + 0.75 * (-d.y / RI) * k;
+            let mut iris = alb * (1.05 + raios * 0.5) * fundo;
+            iris = iris.lerp(alb * 1.9 + Vec3::splat(0.04), (1.0 - passo(0.52, 0.78, k)) * 0.45);
+            iris *= 1.0 - 0.78 * passo(0.80, 1.0, k);
+            let iris = Vec3::splat(0.004).lerp(iris, passo(RP - aa, RP + aa, r));
+            let mut c = if d.z > 0.0 { iris.lerp(branco, passo(RI - aa * 1.5, RI + aa * 1.5, r)) } else { branco };
+            // sombra da pálpebra de cima
+            c *= 1.0 - 0.35 * passo(0.1, 0.75, d.y);
+            (n, c)
+        }
+        _ => (n, alb),
     }
 }
 
@@ -342,7 +423,9 @@ pub fn render(tris: &[Tri], cam: &Camera, luz: &Luz, cfg: &Config) -> Quadro {
     let sombra = raster_sombra(tris, luz, cfg.sombra_res);
     let t1 = t0.elapsed();
     let rts = setup(tris, vp, w, h, true);
+    let (rvid, rts): (Vec<RT>, Vec<RT>) = rts.into_iter().partition(|r| tris[r.id as usize].mat == MAT_VIDRO);
     let vis = raster_vis(&rts, w, h);
+    let vidro = if rvid.is_empty() { Vec::new() } else { raster_vis(&rvid, w, h) };
     let t2 = t0.elapsed();
 
     // posição e normal no mundo de uma amostra visível
@@ -427,7 +510,10 @@ pub fn render(tris: &[Tri], cam: &Camera, luz: &Luz, cfg: &Config) -> Quadro {
     let ss = cfg.ss;
     let l = luz.sol_dir.normalize();
     let l2 = luz.recorte_dir.normalize();
-        let sombrear = |s: &Px, yy: usize, a: f32| -> Vec3 {
+        // tamanho de um pixel no mundo a 1 unidade de distância (para o detalhe fino sumir de longe sem piscar)
+    let pix = 2.0 * (cam.fov_y * 0.5).tan() / cfg.h as f32;
+    let cam_eixo = glam::Mat3::from_mat4(view).transpose();
+    let sombrear = |s: &Px, yy: usize, a: f32| -> Vec3 {
                     if s.id == u32::MAX {
                         let k = yy as f32 / h as f32;
                         luz.fundo_topo.lerp(luz.fundo_base, k)
@@ -438,25 +524,60 @@ pub fn render(tris: &[Tri], cam: &Camera, luz: &Luz, cfg: &Config) -> Quadro {
                         // normal virada para a câmera (peças finas)
                         let n = if n0.dot(v) < -0.2 { -n0 } else { n0 };
 
+                        let lo = t.loc[0] * (1.0 - s.b1 - s.b2) + t.loc[1] * s.b1 + t.loc[2] * s.b2;
+                        let (n, alb) = detalhe(t.mat, n, alb, lo, (cam.pos - p).length() * pix);
                         let ndl = n.dot(l);
-                        let sh = if ndl > 0.0 { sombra.luz(p + n * sombra.texel_mundo * 1.5) } else { 0.0 };
-                        // envolve a luz um pouco (pele/plástico macio): terminador suave
-                        let difuso = ((ndl + 0.15) / 1.15).max(0.0) * sh;
-                        let hemi = luz.chao.lerp(luz.ceu, n.y * 0.5 + 0.5);
-                        let rec = n.dot(l2).max(0.0);
+                        let sh = if ndl > -0.3 { sombra.luz(p + n0 * sombra.texel_mundo * 1.5) } else { 0.0 };
                         let ndv = n.dot(v).max(0.0);
-                        // especular Blinn-Phong normalizado + Fresnel (plástico)
                         let hv = (l + v).normalize();
+                        let hemi = luz.chao.lerp(luz.ceu, n.y * 0.5 + 0.5);
+                        // luz que atravessa a pele: o vermelho avança para dentro da sombra
+                        let wrap = match t.mat { MAT_PELE => Vec3::new(0.30, 0.20, 0.17), MAT_PERA => Vec3::new(0.3, 0.24, 0.1), MAT_MALHA | MAT_JEANS => Vec3::splat(0.2), _ => Vec3::splat(0.15) };
+                        let mut difuso = ((Vec3::splat(ndl) + wrap) / (Vec3::ONE + wrap)).max(Vec3::ZERO);
+                        difuso *= if t.mat == MAT_PELE { Vec3::new(sh.powf(0.78), sh.powf(0.97), sh) } else { Vec3::splat(sh) };
                         let rough = t.rough.clamp(0.08, 1.0);
-                        let alpha = rough * rough;
-                        let pw = (2.0 / (alpha * alpha) - 2.0).clamp(2.0, 2000.0);
                         let f0 = 0.04;
-                        let fr = f0 + (1.0 - f0) * (1.0 - v.dot(hv).max(0.0)).powi(5);
-                        let spec = (pw + 8.0) / (8.0 * std::f32::consts::PI) * n.dot(hv).max(0.0).powf(pw) * fr * ndl.max(0.0) * sh;
+                        let brilho = |rough: f32| {
+                            let alpha = rough * rough;
+                            let pw = (2.0 / (alpha * alpha) - 2.0).clamp(2.0, 2000.0);
+                            let fr = f0 + (1.0 - f0) * (1.0 - v.dot(hv).max(0.0)).powi(5);
+                            (pw + 8.0) / (8.0 * std::f32::consts::PI) * n.dot(hv).max(0.0).powf(pw) * fr * ndl.max(0.0) * sh
+                        };
                         let fres = f0 + (1.0 - f0) * (1.0 - ndv).powi(5);
-                        let env = luz.ceu * fres * (1.0 - rough) * 0.9 * a;
-                        let rim = luz.recorte_cor * rec * (1.0 - ndv).powf(1.5) * 1.4;
-                        let mut c = alb * (luz.sol_cor * difuso + hemi * a * (0.55 + 0.45 * a)) + luz.sol_cor * spec + env + rim * alb.max(Vec3::splat(0.35)) * a;
+                        // oclusão tinge de leve com a cor do próprio material (rebote)
+                        let aoc = Vec3::splat(a).lerp(Vec3::ONE, 0.25) .lerp(Vec3::splat(a), 0.6);
+                        let mut c = alb * (luz.sol_cor * difuso + hemi * aoc * (0.55 + 0.45 * a));
+                        let rec = n.dot(l2).max(0.0);
+                        c += luz.recorte_cor * rec * (1.0 - ndv).powf(1.5) * 1.4 * alb.max(Vec3::splat(if t.mat == MAT_CABELO { 0.05 } else { 0.35 })) * a;
+                        match t.mat {
+                            MAT_CABELO => {
+                                // fio de cabelo: dois brilhos ao longo da mecha (Kajiya-Kay)
+                                let tg = lo.normalize_or_zero();
+                                let faixa = |desl: f32, e: f32| {
+                                    let th = (tg + n * desl).normalize_or_zero().dot(hv);
+                                    (1.0 - th * th).max(0.0).sqrt().powf(e)
+                                };
+                                let luzv = 0.25 + 0.75 * sh * passo(-0.2, 0.5, ndl);
+                                c += luz.sol_cor * luzv * a * (Vec3::splat(0.022) * faixa(-0.12, 60.0) + alb * 0.8 * faixa(0.14, 16.0));
+                            }
+                            MAT_MALHA | MAT_JEANS => {
+                                // penugem do tecido na borda
+                                c += alb * hemi * (1.0 - ndv).powi(3) * 0.7 * a;
+                            }
+                            MAT_PELE => {
+                                c += luz.sol_cor * (brilho(0.55) * 0.75 + brilho(0.36) * 0.12) + luz.ceu * fres * 0.22 * a;
+                            }
+                            MAT_OLHO => {
+                                // córnea: reflexo nítido da janela, igual nos dois olhos
+                                let r = (2.0 * n.dot(v) * n - v).normalize();
+                                let dir = cam_eixo * Vec3::new(-0.42, 0.5, 0.75).normalize();
+                                let dir2 = cam_eixo * Vec3::new(0.45, -0.4, 0.8).normalize();
+                                c += Vec3::splat(2.4) * passo(0.93, 0.955, r.dot(dir)) + Vec3::splat(0.35) * passo(0.95, 0.985, r.dot(dir2)) + luz.ceu * fres * 0.5 * a;
+                            }
+                            _ => {
+                                c += luz.sol_cor * brilho(rough) + luz.ceu * fres * (1.0 - rough) * 0.9 * a;
+                            }
+                        }
                         if t.emit > 0.0 {
                             c = c.lerp(alb * 1.6, t.emit);
                         }
@@ -484,7 +605,7 @@ pub fn render(tris: &[Tri], cam: &Camera, luz: &Luz, cfg: &Config) -> Quadro {
             for sy in 0..ss {
                 for sx in 0..ss {
                     let s = &vis[base + sy * w + sx];
-                    uniforme &= s.id == id0;
+                    uniforme &= s.id == id0 && (vidro.is_empty() || vidro[base + sy * w + sx].id == u32::MAX);
                     sb1 += s.b1;
                     sb2 += s.b2;
                 }
@@ -497,14 +618,25 @@ pub fn render(tris: &[Tri], cam: &Camera, luz: &Luz, cfg: &Config) -> Quadro {
             } else {
                 for sy in 0..ss {
                     for sx in 0..ss {
-                        acc += aces(sombrear(&vis[base + sy * w + sx], y * ss + sy, ao_em(x, y)) * 1.05);
+                        let i = base + sy * w + sx;
+                        let mut c = sombrear(&vis[i], y * ss + sy, ao_em(x, y));
+                        if !vidro.is_empty() && vidro[i].id != u32::MAX && vidro[i].iw > vis[i].iw {
+                            // vidro: deixa passar quase tudo, com reflexo de janela e borda
+                            let (p, n, tinta) = geo(&vidro[i]);
+                            let v = (cam.pos - p).normalize();
+                            let r = (2.0 * n.dot(v) * n - v).normalize();
+                            let fr = 0.05 + 0.95 * (1.0 - n.dot(v).abs()).powi(4);
+                            let faixa = passo(0.90, 0.97, r.dot(Vec3::new(-0.35, 0.45, 0.82).normalize()));
+                            c = c * tinta + luz.ceu * fr * 0.8 + Vec3::splat(0.07 * faixa);
+                        }
+                        acc += aces(c * 1.05);
                     }
                 }
             }
             let mut c = acc / (ss * ss) as f32;
             // cor: leve aquecimento e saturação; vinheta suave
             let luma = c.dot(Vec3::new(0.2126, 0.7152, 0.0722));
-            c = Vec3::splat(luma).lerp(c, 1.22);
+            c = Vec3::splat(luma).lerp(c, 1.10);
             c *= Vec3::new(1.03, 1.0, 0.96);
             let (u, vv) = (x as f32 / cfg.w as f32 - 0.5, y as f32 / cfg.h as f32 - 0.5);
             let vig = 1.0 - 0.32 * (u * u * 1.6 + vv * vv).powf(1.2);

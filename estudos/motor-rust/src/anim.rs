@@ -27,6 +27,9 @@ pub fn ease_out_expo(x: f32) -> f32 {
 /// `ant` = quanto recua (0.1 = 10%), `over` = quanto passa (0.1 = 10%).
 pub fn acao(x: f32, ant: f32, over: f32) -> f32 {
     let p = clamp01(x);
+    if p >= 1.0 {
+        return 1.0;
+    }
     // 0..0.22: recua; 0.22..0.6: vai até 1+over; 0.6..1: mola até 1
     if p < 0.22 {
         -ant * (p / 0.22 * std::f32::consts::FRAC_PI_2).sin()

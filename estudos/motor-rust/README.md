@@ -44,7 +44,18 @@ Etapas de um quadro típico: sombra 25 ms, visibilidade 70 ms, oclusão 37 ms, l
 
 Som: efeitos CC0 de "100-cc0-sfx" e "100-cc0-sfx-2" por rubberduck (OpenGameArt.org), mixados à parte com ffmpeg.
 
+## Personagens 2.0 (28/12/2026, em aprovação)
+Pedido do Sebastião: sem braços soltos e com mais detalhe. O corpo agora é uma superfície implícita (`sdf.rs`), refeita
+em cada quadro já na pose: ombro, cotovelo, punho e joelho dobram sem abrir. Continua estilizado, sem fotorrealismo.
+- `pessoa.rs`: Ele e Ela. Mãos com cinco dedos e unhas, braços e pernas por cinemática inversa, pálpebras, lábios, dentes,
+  língua, cabelo em mechas, camiseta oca com mangas e dobras, jeans com barra e costura, tênis com cadarço.
+- `perita.rs`: pera com casca, cabo e folha com nervuras, luvas com dedos e lupa com vidro.
+- `folha.rs` (folhas de modelo: `sh folhas.sh`) e `teste.rs` (movimento de 8 s: `pera-motor --teste --saida x.mp4 --sombra 1024`).
+- Materiais novos em `raster.rs`: pele, malha, jeans, cabelo, olho, casca da pera e vidro.
+
+O conceito de 10 s (`cena.rs`) ainda usa os bonecos de peças.
+
 ## Limites conhecidos (próximos passos da 2.0)
-- Sem transparência (o vidro da lupa não aparece) e sem desfoque de movimento.
+- Vidro simples, sem refração, só nos personagens 2.0; sem desfoque de movimento.
 - Legenda e textos ainda não são desenhados pelo motor (hoje entrariam por cima, como no pipeline atual).
 - O roteiro está em código; para virar ferramenta diária falta ler planos e poses de um arquivo (JSON) gerado a partir do roteiro.md.
