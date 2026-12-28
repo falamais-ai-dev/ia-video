@@ -1,0 +1,5 @@
+www/*.vrm
+www/*.glb
+www/*.png
+www/b.js
+node_modules/
