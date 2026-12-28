@@ -387,3 +387,10 @@ pub fn render(tris: &[Tri], rostos: &[RostoA], cam: &Camera, luz: &Luz, cfg: &Co
     if perf { eprintln!("{} tri, sombra {t1:?} vis {:?} tinta {:?} efeitos {:?}", tris.len(), t2 - t1, t3 - t2, t0.elapsed() - t3); }
     rgb
 }
+impl Fundo {
+    /// exporta a pintura (usada como cenário no motor three-vrm)
+    pub fn png(&self, saida: &str) {
+        let rgb: Vec<u8> = self.px.iter().flat_map(|c| [c.x, c.y, c.z].map(|v| (to_srgb(v.clamp(0.0, 1.0)) * 255.0 + 0.5) as u8)).collect();
+        crate::salva_png(&rgb, self.w, self.h, saida);
+    }
+}

@@ -56,6 +56,12 @@ fn main() {
         folha::quadro(&q, &arg("--png").unwrap_or_else(|| "folha.png".into()), &cfg);
         return;
     }
+    if let Some(dir) = arg("--fundos") {
+        for (n, s, d, x) in [("praca1", 3, 3, 0.78), ("praca2", 11, 8, 0.25), ("praca3", 6, 4, 0.20)] {
+            toon::Fundo::praca(s, d, x).png(&format!("{dir}/{n}.png"));
+        }
+        return;
+    }
     if tem("--anime") {
         anime::roda(&cfg, &arg("--saida").unwrap_or_else(|| "saida/anime.mp4".into()), arg("--quadro").and_then(|v| v.parse().ok()), if tem("--barba") { 1.0 } else { 0.0 }, arg("--de").and_then(|v| v.parse().ok()).unwrap_or(0.0), arg("--ate").and_then(|v| v.parse().ok()).unwrap_or(99.0));
         return;
