@@ -1,0 +1,20 @@
+{
+  "name": "threejs-demo",
+  "private": true,
+  "dependencies": {
+    "@fontsource/montserrat": "^5.3.1",
+    "@react-three/fiber": "^9.8.2",
+    "@react-three/postprocessing": "^3.2.2",
+    "@remotion/bundler": "^4.0.549",
+    "@remotion/cli": "^4.0.538",
+    "@remotion/renderer": "^4.0.538",
+    "@remotion/three": "^4.0.538",
+    "@remotion/transitions": "^4.0.538",
+    "esbuild": "^0.28.2",
+    "postprocessing": "^6.39.5",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "remotion": "^4.0.538",
+    "three": "^0.186.1"
+  }
+}
